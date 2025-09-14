@@ -1,0 +1,185 @@
+#SingleInstance Force
+#NoEnv
+SetWorkingDir %A_ScriptDir%
+SetMouseDelay, 10
+SetKeyDelay, 10
+
+; --- Global Variables ---
+Running := false
+Paused := false
+TargetWindow := "" ; Set to your window title or "ahk_exe YourGame.exe"
+
+; --- Percent Coordinates (relative to width/height) ---
+ButtonXPerc := 0.44    ; Example: 44% across screen/window
+ButtonYPerc := 0.64
+FixedXPerc  := 0.51
+FixedYPerc  := 0.50
+PostEXPerc  := 0.56
+PostEYPerc  := 0.48
+
+; --- Function to get scaled coords ---
+GetScaledCoords(ByRef outX, ByRef outY, xPerc, yPerc) {
+    global TargetWindow
+    if (TargetWindow != "") {
+        WinGetPos,,, winWidth, winHeight, %TargetWindow%
+        outX := winWidth * xPerc
+        outY := winHeight * yPerc
+    } else {
+        SysGet, screenWidth, 78
+        SysGet, screenHeight, 79
+        outX := screenWidth * xPerc
+        outY := screenHeight * yPerc
+    }
+}
+
+; --- Create GUI ---
+Gui, Add, Text, x10 y10 w280, Target Window: %TargetWindow% (Leave blank for screen coordinates)
+Gui, Add, Button, x10 y40 w80 gStartRun, Start
+Gui, Add, Button, x100 y40 w80 gPauseRun, Pause
+Gui, Add, Button, x190 y40 w80 gStopRun, Stop
+Gui, Add, Text, x10 y70 w260 vStatus, Status: Stopped
+Gui, Show, w300 h100, Automation Script
+Return
+
+; --- Start Button ---
+StartRun:
+    Running := true
+    Paused := false
+    GuiControl,, Status, Status: Running
+    SetTimer, StartLoop, -10
+Return
+
+; --- Pause Button ---
+PauseRun:
+    if (Running) {
+        Paused := !Paused
+        GuiControl,, Status, % "Status: " . (Paused ? "Paused" : "Running")
+    }
+Return
+
+; --- Stop Button ---
+StopRun:
+    Running := false
+    Paused := false
+    GuiControl,, Status, Status: Stopped
+Return
+
+; --- Emergency Stop (Hotkey: 0) ---
+$0::
+    Running := false
+    Paused := false
+    GuiControl,, Status, Status: Stopped
+Return
+
+; --- Main Loop ---
+StartLoop:
+    While (Running) {
+        if (Paused) {
+            Sleep, 100
+            Continue
+        }
+
+        ; Check if target window is active (skip if TargetWindow is blank)
+        if (TargetWindow != "") {
+            IfWinNotActive, %TargetWindow%
+            {
+                GuiControl,, Status, Status: Waiting for %TargetWindow%
+                Sleep, 1000
+                Continue
+            }
+        }
+
+        ; 5-second wait
+        Sleep, 5000
+
+        ; Save mouse position
+        MouseGetPos, originalX, originalY
+
+        ; 1️⃣ Click button
+        GetScaledCoords(ButtonX, ButtonY, ButtonXPerc, ButtonYPerc)
+        MouseMove, %ButtonX%, %ButtonY%
+        Click
+        MouseMove, %originalX%, %originalY%
+        Sleep, 200
+
+        ; 2️⃣ Click center of screen (or window if TargetWindow is set)
+        if (TargetWindow != "") {
+            WinGetPos,,, winWidth, winHeight, %TargetWindow%
+            centerX := winWidth / 2
+            centerY := winHeight / 2
+        } else {
+            SysGet, screenWidth, 78
+            SysGet, screenHeight, 79
+            centerX := screenWidth / 2
+            centerY := screenHeight / 2
+        }
+        MouseMove, %centerX%, %centerY%
+        Click
+
+        ; 3️⃣ Wait 10 seconds
+        Sleep, 10000
+
+        ; 4️⃣ Right-click and drag down
+        Click, Right Down
+        MouseMove, 0, 200, 0, R
+        Sleep, 100
+        Click, Right Up
+
+        ; 4️⃣a Wait 3 seconds
+        Sleep, 3000
+
+        ; 5️⃣ Press 1
+        Send, {1 down}
+        Sleep, 50
+        Send, {1 up}
+
+        ; 6️⃣ Click fixed coordinates
+        GetScaledCoords(FixedX, FixedY, FixedXPerc, FixedYPerc)
+        MouseMove, %FixedX%, %FixedY%
+        Click
+        MouseMove, %originalX%, %originalY%
+
+        ; 7️⃣ First E spam for 1 minute
+        StartTime := A_TickCount
+        While (Running && !Paused && (A_TickCount - StartTime < 60000)) {
+            if (TargetWindow != "" && !WinActive(TargetWindow))
+                Break
+            Send, {e down}
+            Sleep, 10
+            Send, {e up}
+            Sleep, 10
+        }
+
+        ; --- Post-E Actions ---
+        if (Running && !Paused) {
+            Send, {q down}
+            Sleep, 50
+            Send, {q up}
+
+            Send, {1 down}
+            Sleep, 50
+            Send, {1 up}
+
+            GetScaledCoords(PostEX, PostEY, PostEXPerc, PostEYPerc)
+            MouseMove, %PostEX%, %PostEY%
+            Click
+            MouseMove, %originalX%, %originalY%
+        }
+
+        ; --- Second E spam for 45 seconds ---
+        SecondEStart := A_TickCount
+        While (Running && !Paused && (A_TickCount - SecondEStart < 45000)) {
+            if (TargetWindow != "" && !WinActive(TargetWindow))
+                Break
+            Send, {e down}
+            Sleep, 10
+            Send, {e up}
+            Sleep, 10
+        }
+    }
+Return
+
+; --- Exit Script ---
+GuiClose:
+    ExitApp
+Return
